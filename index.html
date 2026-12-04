@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BUCK UP — Deer Camp Edition</title>
+<style>
+:root{--wood:#24160f;--gold:#e8b65d;--cream:#f6e8c8;--green:#183d2b;--green2:#28553b;--red:#8c3025}
+*{box-sizing:border-box}body{margin:0;color:var(--cream);font-family:Georgia,serif;background:radial-gradient(ellipse at center,#3d2a1d,#130d09 75%);min-height:100vh}
+header{text-align:center;padding:18px 10px 12px;background:linear-gradient(#100a06dd,#24150ddd);border-bottom:3px solid #8a5b2e}
+h1{font-size:clamp(2.3rem,7vw,4.8rem);letter-spacing:.08em;color:#f3c36d;text-shadow:3px 4px #4b2410;margin:0}header p{margin:0;color:#e2c99c;letter-spacing:.2em}
+main{max-width:1100px;margin:auto;padding:16px}.panel{background:linear-gradient(145deg,#52351f,#24170f);border:2px solid #a36e39;border-radius:14px;padding:15px;box-shadow:0 8px 24px #0008;margin-bottom:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row>*{flex:1}.hidden{display:none!important}
+input,select,button{font:inherit;border-radius:8px;padding:12px;border:1px solid #a77b4c}input,select{background:#f7edda;color:#26170e;min-width:0;width:100%}
+button{cursor:pointer;font-weight:bold;background:linear-gradient(#eac77e,#b87932);color:#27170b;border:2px solid #f0d08b}button:disabled{opacity:.4;cursor:not-allowed}
+button.red{background:linear-gradient(#b84a3b,#6e211b);color:white}button.green{background:linear-gradient(#6c9c59,#315b36);color:white}
+.deers{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px;margin:12px 0}.deer{padding:9px 4px;text-align:center;background:#2c1b12;border:2px solid #75502d;border-radius:10px;cursor:pointer}.deer.selected{border-color:#f4ca70;background:#594022}.face{font-size:2.5rem;display:block}.deer small{color:#e7c995}
+.statbar{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:1.1rem}.pot{font-size:2rem;color:#ffd47e;font-weight:bold}
+.players{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:9px}.player{background:#1b2c20;border:1px solid #a47a45;border-radius:12px;padding:10px;text-align:center}.player .face{font-size:2.3rem}.player strong{display:block}.muted{color:#d4bd91;font-size:.9rem}
+.tabletop{background:radial-gradient(ellipse,#286044,#123522);border:12px solid #704321;border-radius:45px;padding:18px;min-height:190px;box-shadow:inset 0 0 25px #071b10,0 8px 22px #0008}
+.cards{display:flex;gap:9px;justify-content:center;flex-wrap:wrap;margin:12px 0}.card{background:#fff8e9;color:#17120e;border-radius:9px;border:2px solid #d5c5a7;width:76px;height:105px;display:flex;align-items:center;justify-content:center;font:bold 1.7rem Georgia;box-shadow:2px 4px 7px #0007;cursor:pointer}.card.reds{color:#b32626}.card.back{background:repeating-linear-gradient(45deg,#7b2520,#7b2520 5px,#e5cda4 6px,#e5cda4 8px);color:transparent}
+.log{max-height:150px;overflow:auto;background:#160f0b;padding:10px;border-radius:8px;font-size:.92rem}.notice{color:#ffdb8e;font-weight:bold}.beer{font-size:1.2rem}
+@media(max-width:600px){main{padding:9px}.tabletop{border-width:7px;border-radius:24px}.card{width:65px;height:92px}.panel{padding:11px}}
+</style></head><body>
+<header><h1>🦌 BUCK UP 🦌</h1><p>DEER CAMP EDITION • ANTE UP • DON'T GET BUCKED</p></header>
+<main>
+<section id="joinPanel" class="panel">
+<h2>Pull up a chair at deer camp 🍺</h2>
+<div class="row"><div><label>Your nickname</label><input id="name" maxlength="18" placeholder="e.g. Big Buck"></div><div><label>Room code (to join)</label><input id="roomCode" maxlength="6" placeholder="Leave blank to host"></div></div>
+<h3>Choose your deer</h3><div id="deers" class="deers"></div>
+<div class="row"><button id="enterBtn">Create / Join Game</button></div>
+<p class="muted">3–9 players • Private room code • In-game pot ledger only; no payments are processed.</p>
+</section>
+<section id="gamePanel" class="hidden">
+<div class="panel statbar"><div><span class="muted">ROOM</span><br><strong id="roomLabel">------</strong></div><div><span class="muted">POT</span><br><span class="pot" id="pot">$0.00</span></div><div><span class="muted">TRUMP</span><br><strong id="trump">—</strong></div><div><span class="muted">ROUND</span><br><strong id="round">Lobby</strong></div></div>
+<div class="panel"><h3>Campers around the table 🍺</h3><div id="players" class="players"></div></div>
+<div class="panel tabletop"><h3 id="tableTitle" style="text-align:center">Waiting for the host…</h3><div id="trick" class="cards"></div><div id="hand" class="cards"></div><div id="actions" class="row"></div></div>
+<div class="panel"><div class="row"><div><strong>Game log</strong><div id="log" class="log"></div></div><div id="hostControls"></div></div></div>
+</section>
+</main>
+<script src="/socket.io/socket.io.js"></script><script>
+const socket=io();let selectedDeer="classic",roomCode="",isHost=false,me=null,state=null,myHand=[],privateInfo={};
+const deerOptions=[
+["classic","🦌","Classic Buck"],["hunter","🦌","Camo Hunter"],["flannel","🦌","Flannel Fred"],
+["pink","🦌","Pink Hoodie"],["oldtimer","🦌","Old Timer"],["shades","🦌","Cool Buck"],
+["beanie","🦌","Beanie Bill"],["orange","🦌","Blaze Orange"],["doe","🦌","Camp Doe"]
+];
+const outfits={classic:"🧢",hunter:"🎯",flannel:"🧣",pink:"🌸",oldtimer:"🚬",shades:"🕶️",beanie:"🧶",orange:"🟠",doe:"🌲"};
+const deerBox=document.getElementById("deers");
+deerOptions.forEach(([id,face,label])=>{const d=document.createElement("div");d.className="deer"+(id===selectedDeer?" selected":"");d.innerHTML=`<span class="face">${face}${outfits[id]}</span><small>${label}</small>`;d.onclick=()=>{selectedDeer=id;[...deerBox.children].forEach(x=>x.classList.remove("selected"));d.classList.add("selected")};deerBox.appendChild(d)});
+document.getElementById("enterBtn").onclick=()=>{const name=document.getElementById("name").value.trim()||"Camper";const c=document.getElementById("roomCode").value.trim().toUpperCase();if(c)socket.emit("join",{code:c,name,deer:selectedDeer});else socket.emit("create",{name,deer:selectedDeer})};
+socket.on("joined",x=>{roomCode=x.code;isHost=x.host;document.getElementById("joinPanel").classList.add("hidden");document.getElementById("gamePanel").classList.remove("hidden");document.getElementById("roomLabel").textContent=roomCode;});
+socket.on("errorMsg",m=>alert(m));socket.on("state",s=>{state=s;render()});socket.on("private",p=>{privateInfo=p;myHand=p.hand||[];render()});
+function money(n){return "$"+Number(n||0).toFixed(2)}
+function render(){
+ if(!state)return;
+ document.getElementById("pot").textContent=money(state.pot);
+ document.getElementById("trump").textContent=state.trump?state.trump.suit:"—";
+ document.getElementById("round").textContent=state.phase==="lobby"?"Lobby":state.phase;
+ document.getElementById("players").innerHTML=state.players.map((p,i)=>`<div class="player"><span class="face">🦌${outfits[p.deer]||"🧢"}</span><strong>${esc(p.name)} ${p.id===state.hostId?"👑":""}</strong><div class="muted">${p.folded?"FOLDED":p.bucked?"BUCKED":p.tricks+" tricks"} ${p.id===state.turnId?" • YOUR TURN":""}</div><div class="beer">🍺</div>${p.buckDue?`<small>BUCK DUE ${money(p.buckDue)}</small>`:""}${state.phase==="finished"&&state.payouts&&state.payouts[p.id]?`<small>WON ${money(state.payouts[p.id])}</small>`:""}</div>`).join("");
+ document.getElementById("tableTitle").textContent=state.phase==="decide"?(state.turnId===socket.id?"Your turn: Play or Fold":"Waiting for a camper to decide…"):state.phase==="play"?(state.turnId===socket.id?"Your turn — play a card":"Cards are being played…"):state.phase==="finished"?"Round complete":"Waiting for players";
+ document.getElementById("trick").innerHTML=(state.currentTrick||[]).map(x=>{const p=state.players.find(y=>y.id===x.id);return `<div class="card ${["♥","♦"].includes(x.card.suit)?"reds":""}" title="${esc(p?.name||"")}">${x.card.rank}${x.card.suit}</div>`}).join("");
+ document.getElementById("hand").innerHTML=myHand.map((c,i)=>`<div class="card ${["♥","♦"].includes(c.suit)?"reds":""}" onclick="play(${i})">${c.rank}${c.suit}</div>`).join("");
+ const actions=document.getElementById("actions");actions.innerHTML="";
+ if(state.phase==="lobby"&&isHost){actions.innerHTML=`<button onclick="startGame()">Start game (3–9 players)</button>`}
+ if(state.phase==="decide"&&state.turnId===socket.id){actions.innerHTML=`<div style="flex-basis:100%;text-align:center" class="notice">Choose to play and exchange at the same time</div><button class="red" onclick="decide('fold',0)">FOLD — ante stays in pot</button><div style="flex:1"><label>Cards to exchange</label><select id="exchange"><option value="0">Keep all 3</option><option value="1">Exchange 1</option><option value="2">Exchange 2</option></select><button class="green" onclick="decide('play',document.getElementById('exchange').value)">PLAY</button></div>`}
+ if(state.phase==="play"&&state.turnId===socket.id){actions.innerHTML=`<span class="notice">Tap a card above to play it. Follow suit if you can.</span>`}
+ if(state.phase==="finished"&&isHost){actions.innerHTML=`<button onclick="nextRound()">Deal next round</button>`}
+ document.getElementById("hostControls").innerHTML=`<p class="muted">Share this room code with friends:</p><div class="pot">${roomCode}</div><button onclick="navigator.clipboard?.writeText(roomCode)">Copy code</button>`;
+ const logs=(state.log||[]).slice(-12).reverse();document.getElementById("log").innerHTML=logs.map(x=>`<div>• ${esc(x)}</div>`).join("")||"Game events will appear here.";
+}
+function esc(s){return String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function startGame(){socket.emit("start")}function decide(action,exchange){socket.emit("decision",{action,exchange:Number(exchange)})}function play(i){socket.emit("playCard",{index:i})}function nextRound(){socket.emit("nextRound")}
+</script></body></html>
